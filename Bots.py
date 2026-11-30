@@ -42,9 +42,9 @@ def ping_host(host):
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
-        "👋 Bot Pronostic V3 en ligne.\n\n"
+        "👋 Bot Pronostic V4 en ligne.\n\n"
         "/ping 8.8.8.8\n"
-        "/prono Benak 1.81 vs Vorisek 1.89 total 75.5\n"
+        "/prono Benak 1.81 vs Vorisek 1.89 total 75.5 set1 18.5\n"
         "Tu peux mettre plusieurs lignes d'un coup"
     )
 
@@ -57,17 +57,27 @@ async def ping_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(ping_host(host))
 
 def analyse_un_match(ligne):
-    ligne_orig = ligne
     ligne = ligne.replace("/prono", "").replace("/pronos", "").strip()
-    # On récupère le total si présent : "total 75.5"
     total_val = None
-    if "total" in ligne.lower():
-        parts = ligne.lower().split("total")
-        ligne = parts[0].strip()
+    set1_val = None
+
+    # On extrait set1 si présent : "set1 18.5" ou "s1 18.5"
+    low = ligne.lower()
+    if "set1" in low:
         try:
-            total_val = float(parts[1].strip().split()[0].replace(",", "."))
+            after = low.split("set1")[1].strip().split()[0].replace(",", ".")
+            set1_val = float(after)
+            ligne = ligne[:ligne.lower().find("set1")].strip()
         except:
-            total_val = None
+            pass
+    if "total" in ligne.lower():
+        try:
+            after_total = ligne.lower().split("total")[1].strip().split()[0].replace(",", ".")
+            total_val = float(after_total)
+            ligne = ligne[:ligne.lower().find("total")].strip()
+        except:
+            pass
+
     ligne = ligne.replace(",", ".")
     if " vs " not in ligne.lower():
         return None
@@ -86,34 +96,36 @@ def analyse_un_match(ligne):
     else:
         fav_nom, fav_cote, fav_prob = nom2, cote2, prob2
 
-    # Handicap SETS (comme sur tes captures)
+    # Handicap + Total Match + Total 1er Set
     if fav_cote < 1.50:
-        handicap = f"{fav_nom} -2.5"
-        confiance = "Haute"
-        total_prono = f"Moins de {total_val}" if total_val else "Moins de"
+        handicap = f"{fav_nom} -2.5"; confiance = "Haute"
+        total_prono = f"Moins de {total_val}" if total_val else ""
+        set1_prono = f"Moins de {set1_val}" if set1_val else ""
     elif fav_cote < 1.65:
-        handicap = f"{fav_nom} -2.5"
-        confiance = "Moyenne"
-        total_prono = f"Moins de {total_val + 1}" if total_val else "Moins de"
+        handicap = f"{fav_nom} -2.5"; confiance = "Moyenne"
+        total_prono = f"Moins de {total_val + 1}" if total_val else ""
+        set1_prono = f"Moins de {set1_val + 1}" if set1_val else ""
     elif fav_cote < 1.80:
-        handicap = f"{fav_nom} -1.5"
-        confiance = "Moyenne"
-        total_prono = f"Plus de {total_val}" if total_val else "Plus de"
+        handicap = f"{fav_nom} -1.5"; confiance = "Moyenne"
+        total_prono = f"Plus de {total_val}" if total_val else ""
+        set1_prono = f"Plus de {set1_val}" if set1_val else ""
     elif fav_cote < 1.90:
-        handicap = f"{fav_nom} -0.5"
-        confiance = "Faible"
-        total_prono = f"Plus de {total_val}" if total_val else "Plus de"
+        handicap = f"{fav_nom} -0.5"; confiance = "Faible"
+        total_prono = f"Plus de {total_val}" if total_val else ""
+        set1_prono = f"Plus de {set1_val}" if set1_val else ""
     else:
-        handicap = "Aucun"
-        confiance = "Très faible"
-        total_prono = "Éviter"
+        handicap = "Aucun"; confiance = "Très faible"
+        total_prono = "Éviter"; set1_prono = "Éviter"
 
     if abs(cote1 - cote2) < 0.12:
-        return f"🏓 {nom1} ({cote1}) vs {nom2} ({cote2})\n⚠️ ÉVITER - 50/50\n{nom1}: {prob1:.0f}% - {nom2}: {prob2:.0f}%\n🎯 Handicap: Aucun\n📊 Total: Plus de {total_val} (match long)\nConfiance: Très faible"
+        txt = f"🏓 {nom1} ({cote1}) vs {nom2} ({cote2})\n⚠️ ÉVITER - 50/50\n{nom1}: {prob1:.0f}% - {nom2}: {prob2:.0f}%\n🎯 Handicap: Aucun"
+        if total_val: txt += f"\n📊 Total Match: Plus de {total_val}"
+        if set1_val: txt += f"\n📊 Total 1er Set: Plus de {set1_val} (set serré)"
+        return txt + f"\nConfiance: Très faible"
 
     txt = f"🏓 {nom1} ({cote1}) vs {nom2} ({cote2})\n✅ Vainqueur: {fav_nom} ({fav_cote}) - {fav_prob:.0f}%\n🎯 Handicap: {handicap}\nConfiance: {confiance}"
-    if total_val:
-        txt += f"\n📊 Total: {total_prono}"
+    if total_val: txt += f"\n📊 Total Match: {total_prono}"
+    if set1_val: txt += f"\n📊 Total 1er Set: {set1_prono}"
     return txt
 
 async def prono_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -122,14 +134,13 @@ async def prono_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         full_text = full_text.split(" ", 1)[1] if " " in full_text else ""
     lignes = [l.strip() for l in full_text.split("\n") if l.strip()]
     if not lignes:
-        await update.message.reply_text("❌ Tape:\n/prono Benak 1.81 vs Vorisek 1.89 total 75.5")
+        await update.message.reply_text("❌ Tape:\n/prono Benak 1.81 vs Vorisek 1.89 total 75.5 set1 18.5")
         return
     resultats = []
     for ligne in lignes:
         try:
             r = analyse_un_match(ligne)
-            if r:
-                resultats.append(r)
+            if r: resultats.append(r)
         except:
             resultats.append(f"❌ Erreur sur: {ligne}")
     await update.message.reply_text("\n\n".join(resultats))
