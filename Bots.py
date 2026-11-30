@@ -16,7 +16,8 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
         "👋 Bot Pronostic V4 en ligne.\n\n"
         "/ping 8.8.8.8\n"
-        "/prono Ryadinsky 1.44 vs Zhirnov 2.62 total 74.5 set1 19.5"
+        "/prono Ryadinsky 1.44 vs Zhirnov 2.62 total 74.5 set1 19.5\n"
+        "Tu peux mettre plusieurs lignes d'un coup"
     )
 
 async def ping_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
