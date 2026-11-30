@@ -61,7 +61,6 @@ def analyse_un_match(ligne):
     total_val = None
     set1_val = None
 
-    # On extrait set1 si présent : "set1 18.5" ou "s1 18.5"
     low = ligne.lower()
     if "set1" in low:
         try:
@@ -96,7 +95,6 @@ def analyse_un_match(ligne):
     else:
         fav_nom, fav_cote, fav_prob = nom2, cote2, prob2
 
-    # Handicap + Total Match + Total 1er Set
     if fav_cote < 1.50:
         handicap = f"{fav_nom} -2.5"; confiance = "Haute"
         total_prono = f"Moins de {total_val}" if total_val else ""
