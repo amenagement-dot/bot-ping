@@ -42,94 +42,97 @@ def ping_host(host):
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
-        "👋 Salut ! Bot Pronostic Intelligent en ligne.\n\n"
-        "Commandes:\n"
-        "/ping 8.8.8.8 - Tester un ping\n"
-        "/prono Danilov 1.57 vs Rudenko 2.28 - Pronostic auto\n"
-        "Exemple: /prono Theodor 1.48 vs Ogrocki 2.55"
+        "👋 Bot Pronostic V3 en ligne.\n\n"
+        "/ping 8.8.8.8\n"
+        "/prono Benak 1.81 vs Vorisek 1.89 total 75.5\n"
+        "Tu peux mettre plusieurs lignes d'un coup"
     )
 
 async def ping_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not context.args:
-        await update.message.reply_text("Usage: /ping 8.8.8.8 ou /ping google.com")
+        await update.message.reply_text("Usage: /ping 8.8.8.8")
         return
     host = context.args[0]
     await update.message.reply_text(f"⏳ Ping de {host}...")
-    res = ping_host(host)
-    await update.message.reply_text(res)
+    await update.message.reply_text(ping_host(host))
 
-def calcul_handicap(cote_fav):
-    if cote_fav < 1.50:
-        return "-8.5 pts", "Haute"
-    elif cote_fav < 1.60:
-        return "-6.5 pts", "Moyenne"
-    elif cote_fav < 1.70:
-        return "-5.5 pts", "Moyenne"
-    elif cote_fav < 1.80:
-        return "-4.5 pts", "Moyenne"
-    elif cote_fav < 1.90:
-        return "-3.5 pts", "Faible"
+def analyse_un_match(ligne):
+    ligne_orig = ligne
+    ligne = ligne.replace("/prono", "").replace("/pronos", "").strip()
+    # On récupère le total si présent : "total 75.5"
+    total_val = None
+    if "total" in ligne.lower():
+        parts = ligne.lower().split("total")
+        ligne = parts[0].strip()
+        try:
+            total_val = float(parts[1].strip().split()[0].replace(",", "."))
+        except:
+            total_val = None
+    ligne = ligne.replace(",", ".")
+    if " vs " not in ligne.lower():
+        return None
+    partie1, partie2 = ligne.lower().split(" vs ", 1)
+    p1 = partie1.strip().split()
+    p2 = partie2.strip().split()
+    cote1 = float(p1[-1]); cote2 = float(p2[-1])
+    nom1 = " ".join(p1[:-1]).title()
+    nom2 = " ".join(p2[:-1]).title()
+
+    prob1 = (1/cote1) / ((1/cote1)+(1/cote2)) * 100
+    prob2 = 100 - prob1
+
+    if cote1 < cote2:
+        fav_nom, fav_cote, fav_prob = nom1, cote1, prob1
     else:
-        return "Aucun", "Très faible"
+        fav_nom, fav_cote, fav_prob = nom2, cote2, prob2
+
+    # Handicap SETS (comme sur tes captures)
+    if fav_cote < 1.50:
+        handicap = f"{fav_nom} -2.5"
+        confiance = "Haute"
+        total_prono = f"Moins de {total_val}" if total_val else "Moins de"
+    elif fav_cote < 1.65:
+        handicap = f"{fav_nom} -2.5"
+        confiance = "Moyenne"
+        total_prono = f"Moins de {total_val + 1}" if total_val else "Moins de"
+    elif fav_cote < 1.80:
+        handicap = f"{fav_nom} -1.5"
+        confiance = "Moyenne"
+        total_prono = f"Plus de {total_val}" if total_val else "Plus de"
+    elif fav_cote < 1.90:
+        handicap = f"{fav_nom} -0.5"
+        confiance = "Faible"
+        total_prono = f"Plus de {total_val}" if total_val else "Plus de"
+    else:
+        handicap = "Aucun"
+        confiance = "Très faible"
+        total_prono = "Éviter"
+
+    if abs(cote1 - cote2) < 0.12:
+        return f"🏓 {nom1} ({cote1}) vs {nom2} ({cote2})\n⚠️ ÉVITER - 50/50\n{nom1}: {prob1:.0f}% - {nom2}: {prob2:.0f}%\n🎯 Handicap: Aucun\n📊 Total: Plus de {total_val} (match long)\nConfiance: Très faible"
+
+    txt = f"🏓 {nom1} ({cote1}) vs {nom2} ({cote2})\n✅ Vainqueur: {fav_nom} ({fav_cote}) - {fav_prob:.0f}%\n🎯 Handicap: {handicap}\nConfiance: {confiance}"
+    if total_val:
+        txt += f"\n📊 Total: {total_prono}"
+    return txt
 
 async def prono_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    # On récupère tout le texte après /prono
-    text = " ".join(context.args)
-    if "vs" not in text.lower():
-        await update.message.reply_text(
-            "❌ Format pas bon.\n"
-            "Utilise:\n"
-            "/prono Danilov 1.57 vs Rudenko 2.28"
-        )
+    full_text = update.message.text or ""
+    if full_text.startswith("/prono"):
+        full_text = full_text.split(" ", 1)[1] if " " in full_text else ""
+    lignes = [l.strip() for l in full_text.split("\n") if l.strip()]
+    if not lignes:
+        await update.message.reply_text("❌ Tape:\n/prono Benak 1.81 vs Vorisek 1.89 total 75.5")
         return
-    try:
-        partie1, partie2 = text.lower().split("vs")
-        # Partie 1: "danilov 1.57" -> nom = tout sauf dernier mot, cote = dernier mot
-        p1_mots = partie1.strip().split()
-        p2_mots = partie2.strip().split()
-        cote1 = float(p1_mots[-1].replace(",", "."))
-        cote2 = float(p2_mots[-1].replace(",", "."))
-        nom1 = " ".join(p1_mots[:-1]).title()
-        nom2 = " ".join(p2_mots[:-1]).title()
-
-        # Calcul des probas
-        prob1_brut = 1 / cote1
-        prob2_brut = 1 / cote2
-        total = prob1_brut + prob2_brut
-        prob1 = prob1_brut / total * 100
-        prob2 = prob2_brut / total * 100
-
-        # Qui est favori ?
-        if cote1 < cote2:
-            fav_nom, fav_cote, fav_prob = nom1, cote1, prob1
-            out_nom, out_cote = nom2, cote2
-        else:
-            fav_nom, fav_cote, fav_prob = nom2, cote2, prob2
-            out_nom, out_cote = nom1, cote1
-
-        handicap, confiance = calcul_handicap(fav_cote)
-
-        # Si match trop serré
-        if abs(cote1 - cote2) < 0.15:
-            await update.message.reply_text(
-                f"🏓 {nom1} ({cote1}) vs {nom2} ({cote2})\n\n"
-                f"⚠️ Prono: ÉVITER - 50/50\n"
-                f"{nom1}: {prob1:.0f}% - {nom2}: {prob2:.0f}%\n"
-                f"🎯 Handicap: Aucun, trop serré\n"
-                f"Confiance: Très faible"
-            )
-            return
-
-        await update.message.reply_text(
-            f"🏓 {nom1} ({cote1}) vs {nom2} ({cote2})\n\n"
-            f"✅ Prono: {fav_nom} gagne (cote {fav_cote})\n"
-            f"📊 Probabilité: {fav_prob:.0f}% vs {100-fav_prob:.0f}%\n"
-            f"🎯 Handicap: {fav_nom} {handicap}\n"
-            f"Confiance: {confiance}\n\n"
-            f"💡 Le bot a calculé ça tout seul à partir des cotes."
-        )
-    except Exception as e:
-        await update.message.reply_text("❌ Erreur. Exemple:\n/prono Danilov 1.57 vs Rudenko 2.28")
+    resultats = []
+    for ligne in lignes:
+        try:
+            r = analyse_un_match(ligne)
+            if r:
+                resultats.append(r)
+        except:
+            resultats.append(f"❌ Erreur sur: {ligne}")
+    await update.message.reply_text("\n\n".join(resultats))
 
 def run_flask():
     port = int(os.environ.get("PORT", 10000))
@@ -142,4 +145,5 @@ if __name__ == "__main__":
     application.add_handler(CommandHandler("start", start))
     application.add_handler(CommandHandler("ping", ping_cmd))
     application.add_handler(CommandHandler("prono", prono_cmd))
+    application.add_handler(CommandHandler("pronos", prono_cmd))
     application.run_polling()
