@@ -47,7 +47,7 @@ def ping_host(host):
         return f"❌ {host} ne repond pas"
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text("👋 Salut ! Bot Ping en ligne.\n\nCommandes:\n/ping 8.8.8.8 - Tester un ping\n/ping google.com")
+    await update.message.reply_text("👋 Salut ! Bot Ping en ligne.\n\nCommandes:\n/ping 8.8.8.8 - Tester un ping\n/pronos - Pronostics du jour")
 
 async def ping_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not context.args:
@@ -57,6 +57,31 @@ async def ping_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(f"⏳ Ping de {host}...")
     res = ping_host(host)
     await update.message.reply_text(res)
+
+async def pronos_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(
+        "🏓 PRONOSTICS DU 30.11 - 14h40\n\n"
+        "1️⃣ Oleh Danilov vs Vasily Rudenko\n"
+        "✅ Prono: Danilov V1 (1.57)\n"
+        "Confiance: Moyenne\n\n"
+        "2️⃣ Oleg Orlov vs Vladimir Nemashkalo\n"
+        "⚠️ Prono: ÉVITER - 50/50 (1.85 / 1.85)\n"
+        "Confiance: Très faible\n\n"
+        "3️⃣ Manuel Almeida vs Diego Arcos Canete\n"
+        "✅ Prono: Arcos Canete V2 (1.71)\n"
+        "Confiance: Moyenne\n\n"
+        "4️⃣ Jan Pribyl vs Dalibor Velky Jr.\n"
+        "✅ Prono: Pribyl V1 (1.68)\n"
+        "Confiance: Moyenne\n\n"
+        "5️⃣ Filip Theodor vs Tomas Ogrocki\n"
+        "✅ Prono: Theodor V1 (1.48) - LE PLUS SÛR\n"
+        "Confiance: Haute\n\n"
+        "6️⃣ Bartlomiej Molka vs Jakub Chojnacki\n"
+        "✅ Prono: Molka V1 (1.69)\n"
+        "Confiance: Moyenne\n\n"
+        "🎯 Combiné prudent:\n"
+        "Theodor + Danilov + Molka = ~3.92"
+    )
 
 def run_flask():
     port = int(os.environ.get("PORT", 10000))
@@ -68,4 +93,5 @@ if __name__ == "__main__":
     application = ApplicationBuilder().token(TOKEN).build()
     application.add_handler(CommandHandler("start", start))
     application.add_handler(CommandHandler("ping", ping_cmd))
+    application.add_handler(CommandHandler("pronos", pronos_cmd))
     application.run_polling()
