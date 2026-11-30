@@ -16,18 +16,35 @@ def home():
     return "Bot is running!"
 
 def ping_host(host):
-    param = "-n" if platform.system().lower() == "windows" else "-c"
+    import socket, time
+    # Enleve http:// si l'utilisateur le met
+    host = host.replace("http://", "").replace("https://", "").split("/")[0].split(":")[0]
     try:
-        result = subprocess.run(["ping", param, "4", host], capture_output=True, text=True, timeout=15)
-        output = result.stdout
-        times = re.findall(r'time[=<]([\d\.]+)', output)
-        if times:
-            avg = sum(float(t) for t in times) / len(times)
-            return f"✅ Ping {host}\nMoyenne: {avg:.1f} ms\nReponses: {len(times)}/4"
-        else:
-            return f"❌ {host} ne repond pas"
-    except Exception as e:
-        return f"❌ Erreur: {e}"
+        ip = socket.gethostbyname(host)
+    except:
+        return f"❌ {host} introuvable"
+
+    times = []
+    for i in range(4):
+        try:
+            start_t = time.time()
+            s = socket.create_connection((ip, 80), timeout=3)
+            s.close()
+            times.append((time.time() - start_t) * 1000)
+        except:
+            try:
+                start_t = time.time()
+                s = socket.create_connection((ip, 443), timeout=3)
+                s.close()
+                times.append((time.time() - start_t) * 1000)
+            except:
+                pass
+
+    if times:
+        avg = sum(times) / len(times)
+        return f"✅ Ping {host} ({ip})\nMoyenne: {avg:.1f} ms\nReponses: {len(times)}/4"
+    else:
+        return f"❌ {host} ne repond pas"
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text("👋 Salut ! Bot Ping en ligne.\n\nCommandes:\n/ping 8.8.8.8 - Tester un ping\n/ping google.com")
