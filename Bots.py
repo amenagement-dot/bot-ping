@@ -22,9 +22,9 @@ def ping_host(host):
         times = re.findall(r'time[=<]([\d\.]+)', output)
         if times:
             avg = sum(float(t) for t in times) / len(times)
-            return f"✅ Ping {host}\nMoyenne: {avg:.1f} ms\nRéponses: {len(times)}/4"
+            return f"✅ Ping {host}\nMoyenne: {avg:.1f} ms\nReponses: {len(times)}/4"
         else:
-            return f"❌ {host} ne répond pas\n{output[:500]}"
+            return f"❌ {host} ne repond pas"
     except Exception as e:
         return f"❌ Erreur: {e}"
 
@@ -40,13 +40,13 @@ async def ping_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     res = ping_host(host)
     await update.message.reply_text(res)
 
-def run_bot():
+def run_flask():
+    port = int(os.environ.get("PORT", 10000))
+    app.run(host="0.0.0.0", port=port)
+
+if __name__ == "__main__":
+    threading.Thread(target=run_flask, daemon=True).start()
     application = ApplicationBuilder().token(TOKEN).build()
     application.add_handler(CommandHandler("start", start))
     application.add_handler(CommandHandler("ping", ping_cmd))
     application.run_polling()
-
-if __name__ == "__main__":
-    threading.Thread(target=run_bot, daemon=True).start()
-    port = int(os.environ.get("PORT", 10000))
-    app.run(host="0.0.0.0", port=port)
