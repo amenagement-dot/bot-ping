@@ -1,4 +1,5 @@
 import os
+import asyncio
 import threading
 import subprocess
 import platform
@@ -46,6 +47,7 @@ def run_flask():
 
 if __name__ == "__main__":
     threading.Thread(target=run_flask, daemon=True).start()
+    asyncio.set_event_loop(asyncio.new_event_loop())
     application = ApplicationBuilder().token(TOKEN).build()
     application.add_handler(CommandHandler("start", start))
     application.add_handler(CommandHandler("ping", ping_cmd))
