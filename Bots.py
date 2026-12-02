@@ -5,52 +5,59 @@ from telegram import Update
 from telegram.ext import ApplicationBuilder, CommandHandler, ContextTypes
 
 TOKEN = os.getenv("TELEGRAM_TOKEN") or os.getenv("TOKEN")
+TT_KEY = os.getenv("TABLE_TENNIS_API_KEY")
 
 app = Flask(__name__)
 application = ApplicationBuilder().token(TOKEN).build()
-
-HEADERS = {
-    "User-Agent": "Mozilla/5.0",
-    "Accept": "application/json",
-}
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text("Bot en ligne ✅\nTape /prono pour les matchs du jour.")
 
 async def prono(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text("Je récupère tous les matchs du jour sur SofaScore... 🏓")
+    await update.message.reply_text("Je récupère les matchs du jour... 🏓")
     try:
+        headers = {"Authorization": f"Bearer {TT_KEY}", "Accept": "application/json"}
+        # On essaie 2 endpoints : live + fixtures du jour
         today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-        url = f"https://www.sofascore.com/api/v1/sport/table-tennis/scheduled-events/{today}"
-        r = requests.get(url, headers=HEADERS, timeout=20).json()
-        events = r.get("events", [])
+        urls = [
+            f"https://api.tabletennisapi.com/v1/fixtures?date={today}",
+            f"https://api.tabletennisapi.com/v1/events?date={today}",
+            f"https://api.tabletennisapi.com/v1/live",
+        ]
+        events = []
+        debug = ""
+        for url in urls:
+            r = requests.get(url, headers=headers, timeout=20)
+            debug += f"{url} -> {r.status_code} | "
+            try:
+                j = r.json()
+                # On prend ce qu'il y a, peu importe le nom du champ
+                data = j.get("data") or j.get("events") or j.get("fixtures") or j.get("matches") or []
+                if isinstance(data, list) and len(data) > 0:
+                    events = data
+                    break
+            except: pass
 
         if not events:
-            await update.message.reply_text("😴 Aucun match aujourd'hui sur SofaScore. Retente demain.")
+            await update.message.reply_text(f"Debug: {debug}\n\nToujours vide, envoie-moi ce message debug, je te dis ce qui bloque.")
             return
 
-        # On trie par heure
-        events.sort(key=lambda x: x.get("startTimestamp", 0))
-
-        msg = f"🎯 MATCHS DU JOUR - {len(events)} matchs trouvés\n\n"
-        # On affiche les 10 premiers, sinon le message est trop long
+        msg = f"🎯 MATCHS DU JOUR - {len(events)} trouvés\n\n"
         for e in events[:10]:
-            ts = e.get("startTimestamp", 0)
-            heure = datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%H:%M")
-            tournoi = e.get("tournament", {}).get("name", "Ping")
-            home = e.get("homeTeam", {}).get("name", "?")
-            away = e.get("awayTeam", {}).get("name", "?")
-            msg += f"🕐 {heure} UTC - {tournoi}\n"
-            msg += f"🏓 {home} vs {away}\n"
-            msg += f"👉 À suivre\n\n"
-
-        if len(events) > 10:
-            msg += f"... et {len(events)-10} autres matchs aujourd'hui.\nRetape /prono pour voir les suivants."
+            # On essaie de lire les noms peu importe le format
+            home = e.get("home_player") or e.get("homeTeam") or e.get("player1") or str(e)[:50]
+            away = e.get("away_player") or e.get("awayTeam") or e.get("player2") or ""
+            league = e.get("tournament") or e.get("league") or e.get("event") or "Ping"
+            if isinstance(league, dict): league = league.get("name", "Ping")
+            if isinstance(home, dict): home = home.get("name", "?")
+            if isinstance(away, dict): away = away.get("name", "?")
+            heure = e.get("start_time") or e.get("date") or e.get("time") or ""
+            msg += f"🏆 {league}\n🏓 {home} vs {away}\n🕐 {heure}\n\n"
 
         await update.message.reply_text(msg)
 
     except Exception as e:
-        await update.message.reply_text(f"Erreur SofaScore: {e}")
+        await update.message.reply_text(f"Erreur: {e}")
 
 application.add_handler(CommandHandler("start", start))
 application.add_handler(CommandHandler("prono", prono))
