@@ -1,76 +1,67 @@
 import os, requests, asyncio
+from datetime import datetime, timedelta, timezone
 from flask import Flask, request
 from telegram import Update
 from telegram.ext import ApplicationBuilder, CommandHandler, ContextTypes
 
 TOKEN = os.getenv("TELEGRAM_TOKEN") or os.getenv("TOKEN")
-ODDS_API_KEY = os.getenv("ODDS_API_KEY")
+API_KEY = os.getenv("API_SPORTS_KEY")
 
 app = Flask(__name__)
 application = ApplicationBuilder().token(TOKEN).build()
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text("Bot en ligne ✅\nTape /prono pour voir les matchs du moment.")
-
-def confiance(cote):
-    if 1.30 <= cote <= 1.60:
-        return "🔥 Forte"
-    elif 1.61 <= cote <= 1.90:
-        return "✅ Moyenne"
-    else:
-        return "⚠️ Faible"
+    await update.message.reply_text("Bot en ligne ✅\nTape /prono pour les matchs qui arrivent dans 5-10 min.")
 
 async def prono(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text("Recherche des matchs de Ping Pong en cours... 🏓")
+    await update.message.reply_text("Je scanne tous les circuits Setka / TT Cup / Challenger... 🏓")
     try:
-        url = f"https://api.the-odds-api.com/v4/sports/table_tennis/odds?apiKey={ODDS_API_KEY}&regions=eu&markets=h2h&oddsFormat=decimal"
-        r = requests.get(url, timeout=20).json()
+        headers = {"x-apisports-key": API_KEY}
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        # On prend les matchs d'aujourd'hui
+        url = f"https://v1.table-tennis.api-sports.io/fixtures?date={today}"
+        r = requests.get(url, headers=headers, timeout=20).json()
+        fixtures = r.get("response", [])
 
-        if not r or not isinstance(r, list) or len(r) == 0:
-            await update.message.reply_text("😴 Aucun match de Ping Pong dispo en ce moment sur l'API.\nRéessaie dans 1h, les Setka / TT Cup arrivent souvent l'après-midi.")
+        if not fixtures:
+            await update.message.reply_text("Aucun match trouvé aujourd'hui. Réessaie dans 30 min.")
             return
 
-        # On récupère tous les matchs valides
-        matchs = []
-        for m in r:
+        now = datetime.now(timezone.utc)
+        prochains = []
+        for f in fixtures:
             try:
-                home = m['home_team']
-                away = m['away_team']
-                league = m.get('sport_title', 'Table Tennis')
-                commence = m.get('commence_time', '')[11:16]  # heure
-                odds = m['bookmakers'][0]['markets'][0]['outcomes']
-                o1 = [x for x in odds if x['name']==home][0]['price']
-                o2 = [x for x in odds if x['name']==away][0]['price']
-                # On prend le favori
-                if o1 < o2:
-                    pick, cote = home, o1
-                else:
-                    pick, cote = away, o2
-                # Score : on préfère les cotes proches de 1.55 (les plus fiables)
-                score = abs(cote - 1.55)
-                matchs.append((score, home, away, pick, cote, league, commence))
-            except:
-                continue
+                date_str = f["date"]  # ex: 2026-12-02T12:15:00+00:00
+                dt = datetime.fromisoformat(date_str.replace("Z","+00:00"))
+                diff_min = (dt - now).total_seconds() / 60
+                # On veut : dans 5 min à 120 min, et pas encore commencé
+                if 0 <= diff_min <= 120:
+                    league = f["league"]["name"]
+                    home = f["players"]["home"]["name"]
+                    away = f["players"]["away"]["name"]
+                    prochains.append((diff_min, league, home, away, dt))
+            except: continue
 
-        if len(matchs) == 0:
-            await update.message.reply_text("Matchs trouvés mais cotes incomplètes. Réessaie dans quelques minutes.")
+        if not prochains:
+            await update.message.reply_text("😴 Pas de match dans les 2 prochaines heures.\nLes Setka / TT Cup reprennent souvent toutes les 30 min, retape /prono dans 15 min.")
             return
 
-        # On trie : les meilleurs d'abord
-        matchs.sort(key=lambda x: x[0])
-
-        msg = f"🎯 PRONO DU JOUR - {len(matchs)} matchs trouvés\n\n"
-        for score, home, away, pick, cote, league, commence in matchs[:5]:
-            msg += f"🏓 {home} vs {away}\n"
-            msg += f"🏆 {league} - {commence} UTC\n"
-            msg += f"👉 Victoire {pick} @ {cote}\n"
-            msg += f"Confiance : {confiance(cote)}\n\n"
-
-        msg += "⚠️ Joue avec modération, ce ne sont que des stats."
+        prochains.sort(key=lambda x: x[0])
+        msg = f"🎯 {len(prochains)} MATCHS QUI ARRIVENT\n\n"
+        for diff, league, home, away, dt in prochains[:8]:
+            heure = dt.strftime("%H:%M")
+            if diff < 10:
+                tag = "🔥 DANS 5-10 MIN"
+            elif diff < 30:
+                tag = "⏳ DANS <30 MIN"
+            else:
+                tag = f"🕐 Dans {int(diff)} min"
+            msg += f"{tag}\n🏆 {league} - {heure} UTC\n🏓 {home} vs {away}\n👉 Favori : {home} (à confirmer sur la forme)\n\n"
+        msg += "Tape /prono dans 15 min pour les suivants."
         await update.message.reply_text(msg)
 
     except Exception as e:
-        await update.message.reply_text(f"Erreur API: {e}")
+        await update.message.reply_text(f"Erreur: {e}")
 
 application.add_handler(CommandHandler("start", start))
 application.add_handler(CommandHandler("prono", prono))
