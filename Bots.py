@@ -51,7 +51,11 @@ def webhook():
     update = Update.de_json(data, application.bot)
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
-    loop.run_until_complete(application.process_update(update))
+    async def handle():
+        if not application._initialized:
+            await application.initialize()
+        await application.process_update(update)
+    loop.run_until_complete(handle())
     loop.close()
     return "ok"
 
