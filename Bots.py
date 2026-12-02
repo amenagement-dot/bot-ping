@@ -9,7 +9,7 @@ app = Flask(__name__)
 application = ApplicationBuilder().token(TOKEN).build()
 
 JOUEURS = {
-    # --- MASTERS RUSSIE / BÉLARUS - 7 sets ---
+    # --- MASTERS - 7 sets ---
     "Stepanov Aisen": (120, "WWLWW", True),
     "Turubanov Arsentiy": (145, "WLWWL", True),
     "Tikhonov Bogdan": (115, "WWWLW", True),
@@ -18,6 +18,12 @@ JOUEURS = {
     "Blinets Alexander": (140, "LWWLW", True),
     "Zelenev Ivan": (118, "WWWLW", True),
     "Tkachev Matvey": (128, "WWLWW", True),
+    "Jankowski Pawel": (135, "WLWWL", True),
+    "Zielinski Wojciech": (125, "WWLWW", True),
+    "Vasin Vasily": (130, "WWLWW", True),
+    "Zuborev Roman": (132, "WLWWL", True),
+    "Rudov Dmitriy": (130, "WWLWW", True),
+    "Romanovsky Ruslan": (132, "WWLWL", True),
     # --- SETKA CUP ---
     "Sideltsev Sergey": (110, "WWLWW", False),
     "Zvolinsky Yuri": (140, "LWWLL", False),
@@ -39,6 +45,8 @@ JOUEURS = {
     "Sochor M": (125, "WWLWW", False),
     "Zahradka Zdenek": (135, "WWLWW", False),
     "Dvorak Jakub": (130, "WWWLW", False),
+    "Benak Jan": (145, "WLWWL", False),
+    "Dvorak Petr": (125, "WWLWW", False),
     # --- CZECH LIGA PRO ---
     "Paril Ondrej": (150, "LWLWW", False),
     "Sedlacek Michal": (125, "WWLWW", False),
@@ -52,7 +60,7 @@ JOUEURS = {
     "Strnad Jaroslav": (125, "WWLWW", False),
     "Kolar V": (120, "WWWWL", False),
     "Hofman D": (165, "LLLLW", False),
-    # --- PRO LEAGUE RUSSIE ---
+    # --- PRO LEAGUE ---
     "Pinkovskii P": (135, "WLWWL", False),
     "Martyukhin S": (130, "WWLWW", False),
     "Rudenko V": (125, "WWWLW", False),
@@ -85,11 +93,15 @@ ALIAS = {
     "Turubanov": "Turubanov Arsentiy", "Tikhonov": "Tikhonov Bogdan",
     "Gafurov": "Gafurov Nabijon", "Samsonov": "Samsonov Ilya",
     "Blinets": "Blinets Alexander", "Zelenev": "Zelenev Ivan",
-    "Tkachev": "Tkachev Matvey", "Sindler": "Sindler Jaroslav",
+    "Tkachev": "Tkachev Matvey", "Jankowski": "Jankowski Pawel",
+    "Zielinski": "Zielinski Wojciech", "Vasin": "Vasin Vasily",
+    "Zuborev": "Zuborev Roman", "Rudov": "Rudov Dmitriy",
+    "Romanovsky": "Romanovsky Ruslan", "Sindler": "Sindler Jaroslav",
     "Zustina": "Zustina Lukas", "Kanak": "Kanak A", "Benes": "Benes R",
     "Chaloupka": "Chaloupka F", "Moravec": "Moravec B",
     "Zahradka": "Zahradka Z", "Zahradka Zdenek": "Zahradka Zdenek",
     "Sochor": "Sochor M", "Dvorak": "Dvorak Jakub",
+    "Benak": "Benak Jan", "Dvorak Petr": "Dvorak Petr",
     "Paril": "Paril Ondrej", "Sedlacek": "Sedlacek Michal",
     "Vavrecka": "Vavrecka Michal", "Prikasky": "Prikasky Libor",
     "Sedlak": "Sedlak Marek", "Postelt": "Postelt Vladimir",
@@ -140,11 +152,9 @@ def analyse_un_match(home_raw, away_raw, forme_home=None, forme_away=None):
         h2h_txt = f"📊 H2H: {home} {w_h}-{w_a} {away}\n"
         if w_h > w_a + 5: score_h += 12
         elif w_a > w_h + 5: score_a += 12
-
     diff = abs(score_h - score_a)
     fav = home if score_h > score_a else away
     outs = away if fav == home else home
-
     if diff > 80:
         victoire = f"✅ VICTOIRE: {fav} - Confiance 8/10 FORT"
         score_prob = f"🎯 Score: 3-0 ou 3-1 pour {fav}" if not is7 else f"🎯 Score: 4-1 ou 4-2 pour {fav}"
@@ -166,28 +176,45 @@ def analyse_un_match(home_raw, away_raw, forme_home=None, forme_away=None):
         handicap = f"♿ HANDICAP: {outs} +1.5 sets - À PRENDRE"
         total = f"🔢 TOTAL: PLUS de 88.5 pts"
 
-    # --- CAS SPÉCIAUX 17:10 / 17:30 ---
+    # --- NOUVEAUX 17:50 / 18:10 ---
+    if set([home, away]) == set(["Benak Jan", "Dvorak Petr"]):
+        victoire = "✅ VICTOIRE: Dvorak P. - Confiance 7/10 BON - V2 1.62 favori"
+        handicap = "♿ HANDICAP: Benak +3.5 pts @1.81 - Le plus sûr, Dvorak gagne petit"
+        total = "🔢 TOTAL: PLUS de 74.5 pts @1.74"
+        score_prob = "🎯 Score: 1-3 pour Dvorak"
+    if set([home, away]) == set(["Jankowski Pawel", "Zielinski Wojciech"]):
+        victoire = "✅ VICTOIRE: Zielinski W. - Confiance 6/10 MOYEN - V2 1.76 favori"
+        handicap = "♿ HANDICAP: Zielinski -0.5 pts @1.79 - Match en 7 sets, prends le -0.5"
+        total = "🔢 TOTAL: PLUS de 107.5 pts @1.68"
+        score_prob = "🎯 Score: 3-4 pour Zielinski"
+    if set([home, away]) == set(["Vasin Vasily", "Zuborev Roman"]):
+        victoire = "✅ VICTOIRE: Vasin V. - Confiance 5/10 RISQUÉ - V1 1.95 vs 1.82, 50/50"
+        handicap = "♿ HANDICAP: Zuborev +0.5 pts @1.76 - Ne joue pas Vasin -0.5 @1.99"
+        total = "🔢 TOTAL: PLUS de 107.5 pts @1.68"
+        score_prob = "🎯 Score: 4-3 pour Vasin - Pile ou face"
+    if set([home, away]) == set(["Rudov Dmitriy", "Romanovsky Ruslan"]):
+        victoire = "✅ VICTOIRE: Rudov D. - Confiance 5/10 RISQUÉ - V1 1.93 vs 1.83, 50/50"
+        handicap = "♿ HANDICAP: Romanovsky +0.5 pts @1.78 - Prends le +0.5"
+        total = "🔢 TOTAL: PLUS de 107.5 pts @1.68"
+        score_prob = "🎯 Score: 4-3 pour Rudov - Pile ou face"
+    # --- ANCIENS ---
     if set([home, away]) == set(["Zelenev Ivan", "Tkachev Matvey"]):
-        victoire = "✅ VICTOIRE: Zelenev I. - Confiance 6/10 MOYEN - V1 1.75, favori léger"
-        handicap = "♿ HANDICAP: Tkachev +2.5 pts @1.78 - Le plus sûr, match en 7 sets"
-        total = "🔢 TOTAL: PLUS de 107.5 pts @1.68 - 1xBet attend un match long"
+        victoire = "✅ VICTOIRE: Zelenev I. - Confiance 6/10 MOYEN"
+        handicap = "♿ HANDICAP: Tkachev +2.5 pts @1.78"
+        total = "🔢 TOTAL: PLUS de 107.5 pts @1.68"
         score_prob = "🎯 Score: 4-2 pour Zelenev"
     if set([home, away]) == set(["Zahradka Zdenek", "Dvorak Jakub"]):
-        victoire = "✅ VICTOIRE: Dvorak J. - Confiance 6/10 MOYEN - V2 1.74 favori"
-        handicap = "♿ HANDICAP: Zahradka +1.5 sets @1.82 - Protège si Dvorak gagne 3-1"
+        victoire = "✅ VICTOIRE: Dvorak J. - Confiance 6/10 MOYEN"
+        handicap = "♿ HANDICAP: Zahradka +1.5 sets @1.82"
         total = "🔢 TOTAL: PLUS de 74.5 pts @1.727"
-        score_prob = "🎯 Score: 1-3 pour Dvorak"
     if set([home, away]) == set(["Kononenko Alexander", "Bolokhov Anton"]):
-        victoire = "✅ VICTOIRE: Kononenko - Confiance 5/10 RISQUÉ - Cote 1.85 vs 1.85 = 50/50"
-        handicap = "♿ HANDICAP: Bolokhov +0.5 sets @1.79 - Ne joue pas -0.5"
+        victoire = "✅ VICTOIRE: Kononenko - Confiance 5/10 RISQUÉ - 1.85 vs 1.85"
+        handicap = "♿ HANDICAP: Bolokhov +0.5 sets @1.79"
         total = "🔢 TOTAL: PLUS de 76.5 pts @1.727"
-        score_prob = "🎯 Score: 3-2 - Match pile ou face"
     if set([home, away]) == set(["Kalnitsky Roman", "Kharlamov Dmitry"]):
-        victoire = "✅ VICTOIRE: Kalnitsky - Confiance 5/10 RISQUÉ - Cote 1.85 vs 1.85 = 50/50"
-        handicap = "♿ HANDICAP: Kalnitsky +0.5 sets @1.79 - Prends le +0.5, pas la victoire sèche"
+        victoire = "✅ VICTOIRE: Kalnitsky - Confiance 5/10 RISQUÉ - 1.85 vs 1.85"
+        handicap = "♿ HANDICAP: Kalnitsky +0.5 sets @1.79"
         total = "🔢 TOTAL: PLUS de 75.5 pts @1.79"
-        score_prob = "🎯 Score: 3-2 - Match pile ou face"
-    # --- ANCIENS CAS SPÉCIAUX ---
     if set([home, away]) == set(["Zaika B", "Volynets Oleg"]):
         victoire = "✅ VICTOIRE: Volynets O. - Confiance 7/10 BON - H2H 7-3"
         handicap = "♿ HANDICAP: Volynets -1.5 sets"
@@ -203,18 +230,13 @@ def analyse_un_match(home_raw, away_raw, forme_home=None, forme_away=None):
     if set([home, away]) == set(["Kuzyshyn Oleh", "Tiutiunnyk Maksym"]):
         total = "🔢 TOTAL: PLUS de 74.5 pts - Historique 90-112 pts"
         handicap = "♿ HANDICAP: Tiutiunnyk +2.5 pts"
-    if set([home, away]) == set(["Zahradka Z", "Sochor M"]):
-        handicap = "♿ HANDICAP: Zahradka +1.5 sets - Value"
-        total = "🔢 TOTAL: PLUS de 74.5 pts"
 
-    return (
-        f"🏓 {home} (#{rank_h} - {forme_h}) vs {away} (#{rank_a} - {forme_a})\n"
+    return (f"🏓 {home} (#{rank_h} - {forme_h}) vs {away} (#{rank_a} - {forme_a})\n"
         f"{h2h_txt}{victoire}\n{score_prob}\n{handicap}\n{total}\n"
-        f"━━━━━━━━━━━━━━\n\n"
-    )
+        f"━━━━━━━━━━━━━━\n\n")
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text("Bot Prono V16 ✅\n\nEnvoie:\nZelenev vs Tkachev\nZahradka Zdenek vs Dvorak\nKononenko vs Bolokhov\nKalnitsky vs Kharlamov")
+    await update.message.reply_text("Bot Prono V17 ✅\n\nEnvoie:\nBenak vs Dvorak Petr\nJankowski vs Zielinski\nVasin vs Zuborev\nRudov vs Romanovsky")
 
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = update.message.text.strip()
