@@ -5,52 +5,52 @@ from telegram import Update
 from telegram.ext import ApplicationBuilder, CommandHandler, ContextTypes
 
 TOKEN = os.getenv("TELEGRAM_TOKEN") or os.getenv("TOKEN")
-ODDS_API_KEY = os.getenv("ODDS_API_KEY")
 
 app = Flask(__name__)
 application = ApplicationBuilder().token(TOKEN).build()
+
+HEADERS = {
+    "User-Agent": "Mozilla/5.0",
+    "Accept": "application/json",
+}
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text("Bot en ligne ✅\nTape /prono pour les matchs du jour.")
 
 async def prono(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text("Je récupère tous les matchs du jour... 🏓")
+    await update.message.reply_text("Je récupère tous les matchs du jour sur SofaScore... 🏓")
     try:
-        url = f"https://api.the-odds-api.com/v4/sports/table_tennis/odds?apiKey={ODDS_API_KEY}&regions=eu&markets=h2h&oddsFormat=decimal"
-        r = requests.get(url, timeout=20).json()
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        url = f"https://www.sofascore.com/api/v1/sport/table-tennis/scheduled-events/{today}"
+        r = requests.get(url, headers=HEADERS, timeout=20).json()
+        events = r.get("events", [])
 
-        if not r or not isinstance(r, list) or len(r) == 0:
-            await update.message.reply_text("😴 L'API ne donne aucun match de ping pour aujourd'hui.\nCe n'est pas le bot, c'est l'API qui est vide aujourd'hui. Retente demain matin.")
+        if not events:
+            await update.message.reply_text("😴 Aucun match aujourd'hui sur SofaScore. Retente demain.")
             return
 
-        # ON NE FILTRE PLUS PAR HEURE - On prend TOUS les matchs du jour
-        matchs = []
-        for m in r:
-            try:
-                dt = datetime.fromisoformat(m['commence_time'].replace("Z","+00:00"))
-                heure = dt.strftime("%H:%M")
-                home = m['home_team']; away = m['away_team']
-                league = m.get('sport_title', 'Table Tennis')
-                odds = m['bookmakers'][0]['markets'][0]['outcomes']
-                o1 = [x for x in odds if x['name']==home][0]['price']
-                o2 = [x for x in odds if x['name']==away][0]['price']
-                pick, cote = (home, o1) if o1 < o2 else (away, o2)
-                matchs.append((dt, heure, home, away, pick, cote, league))
-            except: continue
+        # On trie par heure
+        events.sort(key=lambda x: x.get("startTimestamp", 0))
 
-        matchs.sort(key=lambda x: x[0])
-
-        msg = f"🎯 MATCHS DU JOUR - {len(matchs)} matchs trouvés\n\n"
-        for dt, heure, home, away, pick, cote, league in matchs[:10]:
-            msg += f"🕐 {heure} UTC - {league}\n"
+        msg = f"🎯 MATCHS DU JOUR - {len(events)} matchs trouvés\n\n"
+        # On affiche les 10 premiers, sinon le message est trop long
+        for e in events[:10]:
+            ts = e.get("startTimestamp", 0)
+            heure = datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%H:%M")
+            tournoi = e.get("tournament", {}).get("name", "Ping")
+            home = e.get("homeTeam", {}).get("name", "?")
+            away = e.get("awayTeam", {}).get("name", "?")
+            msg += f"🕐 {heure} UTC - {tournoi}\n"
             msg += f"🏓 {home} vs {away}\n"
-            msg += f"👉 Victoire {pick} @ {cote}\n\n"
+            msg += f"👉 À suivre\n\n"
 
-        msg += "Voilà tous les matchs possibles du jour. Tu choisis lesquels tu joues."
+        if len(events) > 10:
+            msg += f"... et {len(events)-10} autres matchs aujourd'hui.\nRetape /prono pour voir les suivants."
+
         await update.message.reply_text(msg)
 
     except Exception as e:
-        await update.message.reply_text(f"Erreur: {e}")
+        await update.message.reply_text(f"Erreur SofaScore: {e}")
 
 application.add_handler(CommandHandler("start", start))
 application.add_handler(CommandHandler("prono", prono))
