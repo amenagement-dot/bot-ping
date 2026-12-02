@@ -11,49 +11,42 @@ app = Flask(__name__)
 application = ApplicationBuilder().token(TOKEN).build()
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text("Bot en ligne ✅\nTape /prono pour les matchs qui arrivent.")
+    await update.message.reply_text("Bot en ligne ✅\nTape /prono pour les matchs du jour.")
 
 async def prono(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text("Je scanne les matchs qui arrivent dans les prochaines heures... 🏓")
+    await update.message.reply_text("Je récupère tous les matchs du jour... 🏓")
     try:
         url = f"https://api.the-odds-api.com/v4/sports/table_tennis/odds?apiKey={ODDS_API_KEY}&regions=eu&markets=h2h&oddsFormat=decimal"
         r = requests.get(url, timeout=20).json()
 
-        if not r or not isinstance(r, list):
-            await update.message.reply_text("😴 Aucun match dispo en ce moment sur l'API. Retente dans 15-30 min.")
+        if not r or not isinstance(r, list) or len(r) == 0:
+            await update.message.reply_text("😴 L'API ne donne aucun match de ping pour aujourd'hui.\nCe n'est pas le bot, c'est l'API qui est vide aujourd'hui. Retente demain matin.")
             return
 
-        now = datetime.now(timezone.utc)
-        prochains = []
+        # ON NE FILTRE PLUS PAR HEURE - On prend TOUS les matchs du jour
+        matchs = []
         for m in r:
             try:
                 dt = datetime.fromisoformat(m['commence_time'].replace("Z","+00:00"))
-                diff = (dt - now).total_seconds()/60
-                # On garde : de maintenant à +6h, pour avoir les matchs dans 5-10 min ET les suivants
-                if -10 <= diff <= 360:
-                    home = m['home_team']; away = m['away_team']
-                    odds = m['bookmakers'][0]['markets'][0]['outcomes']
-                    o1 = [x for x in odds if x['name']==home][0]['price']
-                    o2 = [x for x in odds if x['name']==away][0]['price']
-                    pick, cote = (home, o1) if o1 < o2 else (away, o2)
-                    prochains.append((diff, home, away, pick, cote, dt))
+                heure = dt.strftime("%H:%M")
+                home = m['home_team']; away = m['away_team']
+                league = m.get('sport_title', 'Table Tennis')
+                odds = m['bookmakers'][0]['markets'][0]['outcomes']
+                o1 = [x for x in odds if x['name']==home][0]['price']
+                o2 = [x for x in odds if x['name']==away][0]['price']
+                pick, cote = (home, o1) if o1 < o2 else (away, o2)
+                matchs.append((dt, heure, home, away, pick, cote, league))
             except: continue
 
-        if not prochains:
-            await update.message.reply_text(f"J'ai trouvé {len(r)} matchs mais aucun dans les 6 prochaines heures.\nLes prochains sont plus tard. Retente dans 1h.")
-            return
+        matchs.sort(key=lambda x: x[0])
 
-        prochains.sort(key=lambda x: x[0])
-        msg = f"🎯 {len(prochains)} MATCHS QUI ARRIVENT\n\n"
-        for diff, home, away, pick, cote, dt in prochains[:8]:
-            heure = dt.strftime("%H:%M")
-            if diff < 10:
-                tag = "🔥 DANS 5-10 MIN"
-            elif diff < 60:
-                tag = f"⏳ Dans {int(diff)} min"
-            else:
-                tag = f"🕐 Dans {int(diff//60)}h{int(diff%60):02d} - {heure} UTC"
-            msg += f"{tag}\n🏓 {home} vs {away}\n👉 Victoire {pick} @ {cote}\n\n"
+        msg = f"🎯 MATCHS DU JOUR - {len(matchs)} matchs trouvés\n\n"
+        for dt, heure, home, away, pick, cote, league in matchs[:10]:
+            msg += f"🕐 {heure} UTC - {league}\n"
+            msg += f"🏓 {home} vs {away}\n"
+            msg += f"👉 Victoire {pick} @ {cote}\n\n"
+
+        msg += "Voilà tous les matchs possibles du jour. Tu choisis lesquels tu joues."
         await update.message.reply_text(msg)
 
     except Exception as e:
