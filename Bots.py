@@ -4,9 +4,7 @@ from telegram import Update
 from telegram.ext import ApplicationBuilder, CommandHandler, ContextTypes
 
 TOKEN = os.getenv("TELEGRAM_TOKEN") or os.getenv("TOKEN")
-CHAT_ID = os.getenv("CHAT_ID")
 ODDS_API_KEY = os.getenv("ODDS_API_KEY")
-WEBHOOK_URL = os.getenv("WEBHOOK_URL")
 
 app = Flask(__name__)
 application = ApplicationBuilder().token(TOKEN).build()
@@ -48,10 +46,13 @@ application.add_handler(CommandHandler("start", start))
 application.add_handler(CommandHandler("prono", prono))
 
 @app.route(f"/{TOKEN}", methods=["POST"])
-async def webhook():
+def webhook():
     data = request.get_json(force=True)
     update = Update.de_json(data, application.bot)
-    await application.process_update(update)
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+    loop.run_until_complete(application.process_update(update))
+    loop.close()
     return "ok"
 
 @app.route("/", methods=["GET"])
