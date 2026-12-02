@@ -17,42 +17,42 @@ async def prono(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text("Je récupère les matchs du jour... 🏓")
     try:
         headers = {"Authorization": f"Bearer {TT_KEY}", "Accept": "application/json"}
-        # On essaie 2 endpoints : live + fixtures du jour
         today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-        urls = [
-            f"https://api.tabletennisapi.com/v1/fixtures?date={today}",
-            f"https://api.tabletennisapi.com/v1/events?date={today}",
-            f"https://api.tabletennisapi.com/v1/live",
-        ]
-        events = []
-        debug = ""
-        for url in urls:
-            r = requests.get(url, headers=headers, timeout=20)
-            debug += f"{url} -> {r.status_code} | "
-            try:
-                j = r.json()
-                # On prend ce qu'il y a, peu importe le nom du champ
-                data = j.get("data") or j.get("events") or j.get("fixtures") or j.get("matches") or []
-                if isinstance(data, list) and len(data) > 0:
-                    events = data
-                    break
-            except: pass
+        # LE BON ENDPOINT GRATUIT
+        url = f"https://api.tabletennisapi.com/v1/matches?date={today}"
+        r = requests.get(url, headers=headers, timeout=20)
+        j = r.json()
+        data = j.get("data") or j.get("matches") or []
+        if isinstance(j, list):
+            data = j
 
-        if not events:
-            await update.message.reply_text(f"Debug: {debug}\n\nToujours vide, envoie-moi ce message debug, je te dis ce qui bloque.")
+        if not data:
+            await update.message.reply_text(f"Aucun match pour {today} sur cette API.\nCode: {r.status_code}\nRéponse: {str(j)[:300]}")
             return
 
-        msg = f"🎯 MATCHS DU JOUR - {len(events)} trouvés\n\n"
-        for e in events[:10]:
-            # On essaie de lire les noms peu importe le format
-            home = e.get("home_player") or e.get("homeTeam") or e.get("player1") or str(e)[:50]
-            away = e.get("away_player") or e.get("awayTeam") or e.get("player2") or ""
-            league = e.get("tournament") or e.get("league") or e.get("event") or "Ping"
-            if isinstance(league, dict): league = league.get("name", "Ping")
-            if isinstance(home, dict): home = home.get("name", "?")
-            if isinstance(away, dict): away = away.get("name", "?")
-            heure = e.get("start_time") or e.get("date") or e.get("time") or ""
-            msg += f"🏆 {league}\n🏓 {home} vs {away}\n🕐 {heure}\n\n"
+        msg = f"🎯 MATCHS DU JOUR - {len(data)} matchs\n\n"
+        for m in data[:10]:
+            # Format de cette API : event, start_time, sides[]
+            event = m.get("event", "Ping")
+            if isinstance(event, dict): event = event.get("name", "Ping")
+            heure = m.get("start_time", "") or m.get("date", "")
+            sides = m.get("sides", [])
+            if len(sides) >= 2:
+                # sides = [{player: {name: ...}}, ...]
+                def get_name(s):
+                    if isinstance(s, dict):
+                        p = s.get("player") or s.get("team") or s
+                        if isinstance(p, dict): return p.get("name", "?")
+                        return str(p)
+                    return str(s)
+                home = get_name(sides[0]); away = get_name(sides[1])
+            else:
+                home = m.get("home", "?"); away = m.get("away", "?")
+
+            status = m.get("status", "")
+            msg += f"🏆 {event}\n"
+            msg += f"🏓 {home} vs {away}\n"
+            msg += f"🕐 {heure} - {status}\n\n"
 
         await update.message.reply_text(msg)
 
