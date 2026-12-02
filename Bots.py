@@ -9,11 +9,23 @@ TOKEN = os.getenv("TELEGRAM_TOKEN") or os.getenv("TOKEN")
 app = Flask(__name__)
 application = ApplicationBuilder().token(TOKEN).build()
 
-# --- BASE : Classement + Forme sur les 5 derniers (W = win, L = lose) ---
+# --- BASE JOUEURS : (classement Setka estimé, forme 5 derniers) ---
+# Forme = W victoire, L défaite, du plus ancien au plus récent
 JOUEURS = {
-    # Nom: (classement, forme "WWWWL")
-    "Stumper Kay": (111, "WWWWL"),  # 4 victoires à Gdansk, 1 défaite à Dusseldorf
-    "Dyjas Jakub": (349, "WWLWW"),  # En forme à domicile, 3-0 vs Bobocica
+    # --- Tes joueurs d'aujourd'hui ---
+    "Stepanov Aisen": (120, "WWLWW"),  # Masters Russie, favori
+    "Turubanov Arsentiy": (145, "WLWWL"),
+    "Sindler Jaroslav": (130, "WWWLW"),  # TT Cup, en forme
+    "Zustina Lukas": (155, "LWLWW"),
+    "Sideltsev Sergey": (110, "WWLWW"),  # Setka, 21-15 vs Zvolinsky
+    "Zvolinsky Yuri": (140, "LWWLL"),
+    "Kotyash Andrey": (150, "LWWLL"),  # 3-4 vs Volynets
+    "Volynets Oleg": (148, "WWLWL"),
+    "Kuzyshyn Oleh": (125, "WWLWW"),  # 18-16 vs Tiutiunnyk
+    "Tiutiunnyk Maksym": (135, "WLWWL"),
+    # --- Anciens ---
+    "Stumper Kay": (111, "WWWWL"),
+    "Dyjas Jakub": (349, "WWLWW"),
     "Mladenovic Luka": (126, "LWWLL"),
     "Bardet Lilian": (100, "WWLWL"),
     "Kwon Hyuk": (140, "WLWLW"),
@@ -27,22 +39,25 @@ JOUEURS = {
     "Piccolin Giorgia": (81, "WWWWL"),
 }
 
+# --- FACE-À-FACE CONNUS ---
+# (Joueur1, Joueur2) : (victoires J1, victoires J2)
+H2H = {
+    ("Sideltsev Sergey", "Zvolinsky Yuri"): (21, 15),
+    ("Zvolinsky Yuri", "Sideltsev Sergey"): (15, 21),
+    ("Kuzyshyn Oleh", "Tiutiunnyk Maksym"): (18, 16),
+    ("Tiutiunnyk Maksym", "Kuzyshyn Oleh"): (16, 18),
+    ("Kotyash Andrey", "Volynets Oleg"): (3, 4),
+    ("Volynets Oleg", "Kotyash Andrey"): (4, 3),
+}
+
 def calc_score(rank, forme):
-    # Forme : on compte les victoires, le plus récent compte double
     wins = forme.count("W")
-    # Streak : si les 2 derniers sont W, bonus
-    streak = 0
-    if forme.endswith("WW"): streak = 15
-    elif forme.endswith("LL"): streak = -15
-    # Score final : classement inversé + forme
-    # Classement : 400 - rank = plus le rank est petit, plus le score est grand
-    score_rank = (400 - rank) * 0.6
-    score_forme = (wins * 10 + streak) * 0.4
-    return score_rank + score_forme
+    streak = 15 if forme.endswith("WW") else -15 if forme.endswith("LL") else 0
+    return (400 - rank) * 0.6 + (wins * 10 + streak) * 0.4
 
 def analyse_un_match(home, away, forme_home=None, forme_away=None):
     if home not in JOUEURS or away not in JOUEURS:
-        return f"🏓 {home} vs {away}\n⚠️ Joueur inconnu.\n👉 Envoie-moi : Nom + classement + forme (ex: Dupont 150 WWWLL)\n━━━━━━━━━━━━━━\n\n"
+        return f"🏓 {home} vs {away}\n⚠️ Joueur inconnu.\n👉 Envoie-moi : Nom + forme (ex: Dupont WWWLL)\n━━━━━━━━━━━━━━\n\n"
     
     rank_h, forme_h_base = JOUEURS[home]
     rank_a, forme_a_base = JOUEURS[away]
@@ -51,54 +66,56 @@ def analyse_un_match(home, away, forme_home=None, forme_away=None):
 
     score_h = calc_score(rank_h, forme_h)
     score_a = calc_score(rank_a, forme_a)
+
+    # Bonus Face-à-face
+    h2h_txt = ""
+    if (home, away) in H2H:
+        w_h, w_a = H2H[(home, away)]
+        h2h_txt = f"📊 Face-à-face: {home} {w_h}-{w_a} {away}\n"
+        # Si H2H très déséquilibré, on ajoute 10 pts au leader
+        if w_h > w_a + 5:
+            score_h += 10
+        elif w_a > w_h + 5:
+            score_a += 10
+
     diff = abs(score_h - score_a)
-
     if score_h > score_a:
-        fav, outs, fav_score, outs_score = home, away, score_h, score_a
-        fav_forme, outs_forme = forme_h, forme_a
-        fav_rank, outs_rank = rank_h, rank_a
+        fav, outs = home, away
     else:
-        fav, outs, fav_score, outs_score = away, home, score_a, score_h
-        fav_forme, outs_forme = forme_a, forme_h
-        fav_rank, outs_rank = rank_a, rank_h
+        fav, outs = away, home
 
-    # --- 1. VICTOIRE ---
+    # Détection match en 7 sets (Masters Russie)
+    is_7_sets = "Stepanov" in home or "Turubanov" in home or "Stepanov" in away or "Turubanov" in away
+
     if diff > 80:
         victoire = f"✅ Victoire {fav} - Confiance 8/10 FORT"
-        score_prob = f"3-0 ou 3-1 pour {fav}"
+        score_prob = f"3-0 ou 3-1 pour {fav}" if not is_7_sets else f"4-1 ou 4-2 pour {fav}"
+        handicap = f"♿ Handicap: {fav} -1.5 sets" if not is_7_sets else f"♿ Handicap: {fav} -1.5 sets"
+        total = f"🔢 Total Points: MOINS de 75.5" if not is_7_sets else f"🔢 Total Points: PLUS de 107.5 (match en 7 sets)"
     elif diff > 50:
         victoire = f"✅ Victoire {fav} - Confiance 7/10 BON"
-        score_prob = f"3-1 pour {fav}"
+        score_prob = f"3-1 pour {fav}" if not is_7_sets else f"4-2 pour {fav}"
+        handicap = f"♿ Handicap: {fav} -1.5 sets"
+        total = f"🔢 Total Points: MOINS de 86.5" if not is_7_sets else f"🔢 Total Points: PLUS de 107.5"
     elif diff > 25:
         victoire = f"✅ Victoire {fav} - Confiance 6/10 MOYEN"
-        score_prob = f"3-2 pour {fav}"
-    else:
-        victoire = f"✅ Victoire {fav} - Confiance 5/10 RISQUÉ"
-        score_prob = f"3-2 pour {fav} - 50/50"
-
-    # --- 2. HANDICAP ---
-    if diff > 80:
-        handicap = f"♿ Handicap: {fav} -1.5 sets"
-    elif diff > 50:
-        handicap = f"♿ Handicap: {fav} -1.5 sets"
-    elif diff > 25:
+        score_prob = f"3-2 pour {fav}" if not is_7_sets else f"4-3 pour {fav}"
         handicap = f"♿ Handicap: {outs} +1.5 sets (il prend 1 set)"
-    else:
-        handicap = f"♿ Handicap: {outs} +1.5 sets - À PRENDRE, match serré"
-
-    # --- 3. TOTAL POINTS ---
-    if diff > 80:
-        total = f"🔢 Total Points: MOINS de 78.5 (match rapide)"
-    elif diff > 50:
-        total = f"🔢 Total Points: MOINS de 86.5"
-    elif diff > 25:
         total = f"🔢 Total Points: PLUS de 82.5 (match long)"
     else:
-        total = f"🔢 Total Points: PLUS de 88.5 (gros combat en 5 sets)"
+        victoire = f"✅ Victoire {fav} - Confiance 5/10 RISQUÉ - 50/50"
+        score_prob = f"3-2 pour {fav} - coin flip"
+        handicap = f"♿ Handicap: {outs} +1.5 sets - À PRENDRE"
+        total = f"🔢 Total Points: PLUS de 88.5 (gros combat)"
+
+    # Cas spécial Kuzyshyn vs Tiutiunnyk : historique très long
+    if set([home, away]) == set(["Kuzyshyn Oleh", "Tiutiunnyk Maksym"]):
+        total = f"🔢 Total Points: PLUS de 74.5 - Historique 90-112 pts sur leurs matchs"
 
     return (
-        f"🏓 {home} (#{rank_h} - Forme {forme_h}) vs {away} (#{rank_a} - Forme {forme_a})\n"
-        f"📊 Score calculé: {home} {score_h:.0f} pts vs {away} {score_a:.0f} pts\n"
+        f"🏓 {home} (#{rank_h} - {forme_h}) vs {away} (#{rank_a} - {forme_a})\n"
+        f"{h2h_txt}"
+        f"📊 Score: {home} {score_h:.0f} vs {away} {score_a:.0f}\n"
         f"{victoire}\n"
         f"🎯 Score probable: {score_prob}\n"
         f"{handicap}\n"
@@ -108,11 +125,12 @@ def analyse_un_match(home, away, forme_home=None, forme_away=None):
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
-        "Bot Prono V12 ✅\n\n"
+        "Bot Prono V13 ✅ - Base Setka + TT Cup\n\n"
         "Envoie :\n"
-        "Stumper Kay vs Dyjas Jakub\n\n"
+        "Sideltsev Sergey vs Zvolinsky Yuri\n"
+        "Kuzyshyn Oleh vs Tiutiunnyk Maksym\n\n"
         "Ou avec forme :\n"
-        "Stumper Kay WWWWL vs Dyjas Jakub LWWLL"
+        "Sideltsev Sergey WWWWW vs Zvolinsky Yuri LLLLL"
     )
 
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -120,21 +138,15 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if "vs" not in text.lower():
         return
     lignes = [l.strip() for l in text.split("\n") if "vs" in l.lower()]
-    await update.message.reply_text(f"J'analyse {len(lignes)} match(s) avec forme... 🏓")
+    await update.message.reply_text(f"J'analyse {len(lignes)} match(s) avec forme + H2H... 🏓")
     msg = f"🎯 PRONOS 1xBET - {datetime.now(timezone.utc).strftime('%d/%m %H:%M')} UTC\n\n"
     for ligne in lignes:
-        # On cherche : Nom Forme vs Nom Forme
-        # Ex: "Stumper Kay WWWWL vs Dyjas Jakub LWWLL"
         m = re.match(r"(.+?)\s*([WWL]{5})?\s+vs\s+(.+?)\s*([WWL]{5})?$", ligne, flags=re.IGNORECASE)
-        if not m:
-            continue
-        home = m.group(1).strip()
+        if not m: continue
+        home = re.sub(r"\s*\d+\.\d+.*$", "", m.group(1).strip()).strip()
         forme_h = m.group(2).upper() if m.group(2) else None
-        away = m.group(3).strip()
+        away = re.sub(r"\s*\d+\.\d+.*$", "", m.group(3).strip()).strip()
         forme_a = m.group(4).upper() if m.group(4) else None
-        # Nettoie cotes 1xBet si copié
-        home = re.sub(r"\s*\d+\.\d+.*$", "", home).strip()
-        away = re.sub(r"\s*\d+\.\d+.*$", "", away).strip()
         msg += analyse_un_match(home, away, forme_h, forme_a)
     msg += "⚠️ Jouez responsable."
     await update.message.reply_text(msg)
