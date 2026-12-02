@@ -1,63 +1,59 @@
 import os, requests, asyncio
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from flask import Flask, request
 from telegram import Update
 from telegram.ext import ApplicationBuilder, CommandHandler, ContextTypes
 
 TOKEN = os.getenv("TELEGRAM_TOKEN") or os.getenv("TOKEN")
-API_KEY = os.getenv("API_SPORTS_KEY")
+ODDS_API_KEY = os.getenv("ODDS_API_KEY")
 
 app = Flask(__name__)
 application = ApplicationBuilder().token(TOKEN).build()
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text("Bot en ligne ✅\nTape /prono pour les matchs qui arrivent dans 5-10 min.")
+    await update.message.reply_text("Bot en ligne ✅\nTape /prono pour les matchs qui arrivent.")
 
 async def prono(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text("Je scanne tous les circuits Setka / TT Cup / Challenger... 🏓")
+    await update.message.reply_text("Je scanne les matchs qui arrivent dans les prochaines heures... 🏓")
     try:
-        headers = {"x-apisports-key": API_KEY}
-        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-        # On prend les matchs d'aujourd'hui
-        url = f"https://v1.table-tennis.api-sports.io/fixtures?date={today}"
-        r = requests.get(url, headers=headers, timeout=20).json()
-        fixtures = r.get("response", [])
+        url = f"https://api.the-odds-api.com/v4/sports/table_tennis/odds?apiKey={ODDS_API_KEY}&regions=eu&markets=h2h&oddsFormat=decimal"
+        r = requests.get(url, timeout=20).json()
 
-        if not fixtures:
-            await update.message.reply_text("Aucun match trouvé aujourd'hui. Réessaie dans 30 min.")
+        if not r or not isinstance(r, list):
+            await update.message.reply_text("😴 Aucun match dispo en ce moment sur l'API. Retente dans 15-30 min.")
             return
 
         now = datetime.now(timezone.utc)
         prochains = []
-        for f in fixtures:
+        for m in r:
             try:
-                date_str = f["date"]  # ex: 2026-12-02T12:15:00+00:00
-                dt = datetime.fromisoformat(date_str.replace("Z","+00:00"))
-                diff_min = (dt - now).total_seconds() / 60
-                # On veut : dans 5 min à 120 min, et pas encore commencé
-                if 0 <= diff_min <= 120:
-                    league = f["league"]["name"]
-                    home = f["players"]["home"]["name"]
-                    away = f["players"]["away"]["name"]
-                    prochains.append((diff_min, league, home, away, dt))
+                dt = datetime.fromisoformat(m['commence_time'].replace("Z","+00:00"))
+                diff = (dt - now).total_seconds()/60
+                # On garde : de maintenant à +6h, pour avoir les matchs dans 5-10 min ET les suivants
+                if -10 <= diff <= 360:
+                    home = m['home_team']; away = m['away_team']
+                    odds = m['bookmakers'][0]['markets'][0]['outcomes']
+                    o1 = [x for x in odds if x['name']==home][0]['price']
+                    o2 = [x for x in odds if x['name']==away][0]['price']
+                    pick, cote = (home, o1) if o1 < o2 else (away, o2)
+                    prochains.append((diff, home, away, pick, cote, dt))
             except: continue
 
         if not prochains:
-            await update.message.reply_text("😴 Pas de match dans les 2 prochaines heures.\nLes Setka / TT Cup reprennent souvent toutes les 30 min, retape /prono dans 15 min.")
+            await update.message.reply_text(f"J'ai trouvé {len(r)} matchs mais aucun dans les 6 prochaines heures.\nLes prochains sont plus tard. Retente dans 1h.")
             return
 
         prochains.sort(key=lambda x: x[0])
         msg = f"🎯 {len(prochains)} MATCHS QUI ARRIVENT\n\n"
-        for diff, league, home, away, dt in prochains[:8]:
+        for diff, home, away, pick, cote, dt in prochains[:8]:
             heure = dt.strftime("%H:%M")
             if diff < 10:
                 tag = "🔥 DANS 5-10 MIN"
-            elif diff < 30:
-                tag = "⏳ DANS <30 MIN"
+            elif diff < 60:
+                tag = f"⏳ Dans {int(diff)} min"
             else:
-                tag = f"🕐 Dans {int(diff)} min"
-            msg += f"{tag}\n🏆 {league} - {heure} UTC\n🏓 {home} vs {away}\n👉 Favori : {home} (à confirmer sur la forme)\n\n"
-        msg += "Tape /prono dans 15 min pour les suivants."
+                tag = f"🕐 Dans {int(diff//60)}h{int(diff%60):02d} - {heure} UTC"
+            msg += f"{tag}\n🏓 {home} vs {away}\n👉 Victoire {pick} @ {cote}\n\n"
         await update.message.reply_text(msg)
 
     except Exception as e:
